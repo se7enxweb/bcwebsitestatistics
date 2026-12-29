@@ -143,9 +143,9 @@ Page 4 - Configuration of BC Website Statistics extension
 
        First you will want to replace the default tracking code number.
 
-       Default: Urchin=UA-994200-0
+       Default: Urchin= (empty: nothing is sent)
        Modification: Urchin=YOUR-Account-Number
-       Example: Urchin=UA-999042-0
+       Example: Urchin=G-XXXXXXXXXX
 
 4.2.2 ShopName (Optional)
 

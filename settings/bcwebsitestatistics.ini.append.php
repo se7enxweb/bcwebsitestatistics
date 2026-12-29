@@ -3,7 +3,9 @@
 [BCWebsiteStatisticsSettings]
 OrderSubmit=enabled
 PageSubmit=enabled
-Urchin=G-QCGW4334TA
+# Your own Google id, for example G-XXXXXXXXXX. Set it in settings/override or in the settings of the siteaccess.
+# While it is empty, nothing is sent and a notice in the debug output says so. Urchin=disabled is off without a notice.
+Urchin=
 HostName=disabled
 ShopName=eZPublish
 Script=http://www.google-analytics.com/urchin.js
