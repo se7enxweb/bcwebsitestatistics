@@ -161,11 +161,10 @@ class BCWebsiteStatisticsOperators
     function bc_ga_urchin( $tpl = null )
     {
         // Settings
-        $siteaccessSpecificInIFile = new BCUsingOWMultisiteIni();
-        $ini = $siteaccessSpecificInIFile->getInstance( false, 'bcwebsitestatistics.ini' );
+        $ini = $this->settings();
         $page_submit = $ini->variable( 'BCWebsiteStatisticsSettings', 'PageSubmit');
         $order_submit = $ini->variable( 'BCWebsiteStatisticsSettings', 'OrderSubmit');
-        $uacct = $ini->variable( 'BCWebsiteStatisticsSettings', 'Urchin');
+        $uacct = $this->accountId( $ini, $page_submit == 'enabled' || $order_submit == 'enabled' );
         $udn = $ini->variable( 'BCWebsiteStatisticsSettings', 'HostName');
         $insecure_script_url = $ini->variable( 'BCWebsiteStatisticsSettings', 'Script');
         $secure_script_url = $ini->variable( 'BCWebsiteStatisticsSettings', 'SecureScript');
@@ -183,7 +182,7 @@ class BCWebsiteStatisticsOperators
         $ret = false;
 
         // Checks
-        if( $page_submit == 'enabled' and $uacct != 'disabled' and isset( $script_url ) )
+        if( $page_submit == 'enabled' and $uacct !== false and isset( $script_url ) )
         {
           if( $secure_tag_manager_script_url != '' )
           {
@@ -196,7 +195,7 @@ class BCWebsiteStatisticsOperators
 
           // gtag() and its configuration are a file (javascript/bcwebsitestatistics_gtag.js) that reads the account
           // and the host name from its data attributes, so the page needs no inline script
-          $ret .= '<script src="' . eZURLOperator::eZDesign( $tpl, 'javascript/bcwebsitestatistics_gtag.js', 'bc_ga_urchin' ) . '"'
+          $ret .= '<script src="' . $this->designURL( $tpl, 'javascript/bcwebsitestatistics_gtag.js' ) . '"'
                 . ' data-bc-ga-id="' . htmlspecialchars( $uacct, ENT_QUOTES, 'UTF-8' ) . '"';
           if ( $udn != 'disabled' )
           {
@@ -206,7 +205,7 @@ class BCWebsiteStatisticsOperators
         }
 
         // Checks
-        if( $order_submit == 'enabled' and $uacct != 'disabled' )
+        if( $order_submit == 'enabled' and $uacct !== false )
         {
           // Add hook to detect the template override of pagelayout.tpl
           include_once( 'kernel/common/eztemplatedesignresource.php' );
@@ -255,9 +254,6 @@ class BCWebsiteStatisticsOperators
         if ( $debug )
             ezDebug::writeNotice( $name, 'bc_ga_xmlAttributeValue:name' );
 
-        // get information out of eZXML
-        include_once('lib/ezxml/classes/ezxml.php');
-        $xml = new eZXML();
         $xmlDoc = $data;
 
         // print_r($data);
@@ -267,19 +263,20 @@ class BCWebsiteStatisticsOperators
         // continue only with content
         if( $xmlDoc != null and $name != null )
         {
-            $dom = $xml->domTree( $xmlDoc );
-            $element = $dom->elementsByName( "$name" );
-
-            // print_r ( $name );
-            if ( isset( $element[0] ) )
+            // DOMDocument, like the kernel's own shop account handlers; data that is no XML gives false
+            $string = false;
+            $errors = libxml_use_internal_errors( true );
+            $dom = new DOMDocument( '1.0', 'utf-8' );
+            if ( $dom->loadXML( $xmlDoc, LIBXML_NONET ) )
             {
-                $string = $element[0]->textContent();
+                $element = $dom->getElementsByTagName( "$name" )->item( 0 );
+                if ( $element )
+                {
+                    $string = $element->textContent;
+                }
             }
-            else
-            {
-                // $string = null;
-                $string = false;
-            }
+            libxml_clear_errors();
+            libxml_use_internal_errors( $errors );
             $ret = $string;
         }
 
@@ -363,16 +360,16 @@ class BCWebsiteStatisticsOperators
         $ret = false;
 
         // Settings
-        $ini = eZINI::instance( 'bcwebsitestatistics.ini' );
+        $ini = $this->orderSettings();
 
         $submit = $ini->variable( 'BCWebsiteStatisticsSettings', 'PageSubmit');
-        $uacct = $ini->variable( 'BCWebsiteStatisticsSettings', 'Urchin');
+        $uacct = $this->accountId( $ini, $submit == 'enabled' );
         $udn = $ini->variable( 'BCWebsiteStatisticsSettings', 'HostName');
         $script_url = $ini->variable( 'BCWebsiteStatisticsSettings', 'Script');
         $shop_name = $ini->variable( 'BCWebsiteStatisticsSettings', 'ShopName');
 
         // Checks
-        if( $submit == 'enabled' and $uacct != 'disabled' and isset( $script_url ) )
+        if( $submit == 'enabled' and $uacct !== false and isset( $script_url ) )
         {
             include_once( 'kernel/classes/ezorder.php' );
 
@@ -388,19 +385,19 @@ class BCWebsiteStatisticsOperators
             $np_order_subtotal_price_vat_sub = $np_order_subtotal_price_inc_vat - $np_order_subtotal_price_ex_vat;
             $np_order_subtotal_price_vat = $this->bc_ga_formatNumericDecimal( $np_order_subtotal_price_vat_sub );
 
-            $ret .= '<textarea id="utmtrans">UTM:T|'."$order->OrderNr|$shop_name|$np_order_subtotal_price_ex_vat|$np_order_subtotal_price_vat|";
+            $data = 'UTM:T|'."$order->OrderNr|$shop_name|$np_order_subtotal_price_ex_vat|$np_order_subtotal_price_vat|";
 
             // Fetch Shipping Total
             foreach( $order->orderItems() as $order_item )
             {
                 $np_order_item_price_inc_vat = $this->bc_ga_formatNumericDecimal( $order_item->Price );
-                $ret .= "$np_order_item_price_inc_vat";
+                $data .= "$np_order_item_price_inc_vat";
             }
 
             $user_city = $this->bc_ga_xmlAttributeValue( 'city', $order->DataText1 );
             $user_state = $this->bc_ga_xmlAttributeValue( 'state', $order->DataText1 );
             $user_country = $this->bc_ga_xmlAttributeValue( 'country', $order->DataText1 );
-            $ret .= "|$user_city|$user_state|$user_country\n";
+            $data .= "|$user_city|$user_state|$user_country\n";
 
             // Fetch Product Item Total
             foreach( $order->productItems() as $product_item )
@@ -417,10 +414,11 @@ class BCWebsiteStatisticsOperators
                 $parent_co = $main_node->fetchParent();
                 $product_item_parent_name = $parent_co->Name;
 
-                $ret .= 'UTM:I|'."$order->OrderNr|$product_item_node_id|$product_item_name|$product_item_parent_name|$np_product_item_price_inc_vat|$product_item_count";
+                $data .= 'UTM:I|'."$order->OrderNr|$product_item_node_id|$product_item_name|$product_item_parent_name|$np_product_item_price_inc_vat|$product_item_count";
             }
 
-            $ret .= '</textarea>';
+            // names and addresses are text: the textarea shows and sends them exactly as they were entered
+            $ret .= '<textarea id="utmtrans">' . htmlspecialchars( $data, ENT_COMPAT | ENT_SUBSTITUTE, 'UTF-8' ) . '</textarea>';
             $ret .= '</form>';
         }
 
@@ -467,7 +465,63 @@ class BCWebsiteStatisticsOperators
         return htmlspecialchars( eZSys::wwwDir() . '/' . $path, ENT_COMPAT, 'UTF-8' );
     }
 
+    /*!
+     * \brief The Google id of the site (bcwebsitestatistics.ini [BCWebsiteStatisticsSettings] Urchin).
+     * Without an id nothing is printed, so nothing is sent. An empty or missing id is reported once as a notice;
+     * Urchin=disabled is a decision and is not reported.
+     * \param ini the settings
+     * \param wanted false when the settings switch the statistics off anyway: then there is no notice
+     * \return string the id, or false when there is none
+    */
+    function accountId( $ini, $wanted = true )
+    {
+        $id = $ini->hasVariable( 'BCWebsiteStatisticsSettings', 'Urchin' ) ? $ini->variable( 'BCWebsiteStatisticsSettings', 'Urchin' ) : '';
+        $id = is_string( $id ) ? trim( $id ) : '';
+        if ( $id === 'disabled' )
+        {
+            return false;
+        }
+        if ( $id === '' )
+        {
+            if ( $wanted && !self::$NoticeWritten )
+            {
+                self::$NoticeWritten = true;
+                $this->notice( 'No statistics are sent: no Google id is set. Set Urchin in the block [BCWebsiteStatisticsSettings] '
+                             . 'of settings/override/bcwebsitestatistics.ini.append.php, or set Urchin=disabled.' );
+            }
+            return false;
+        }
+        return $id;
+    }
+
+    /// \return The settings for the page view statistics, of the current siteaccess
+    protected function settings()
+    {
+        $siteaccessSpecificInIFile = new BCUsingOWMultisiteIni();
+        return $siteaccessSpecificInIFile->getInstance( false, 'bcwebsitestatistics.ini' );
+    }
+
+    /// \return The settings for the order statistics
+    protected function orderSettings()
+    {
+        return eZINI::instance( 'bcwebsitestatistics.ini' );
+    }
+
+    /// Writes a notice to the debug output
+    protected function notice( $text )
+    {
+        eZDebug::writeNotice( $text, 'bcwebsitestatistics' );
+    }
+
+    /// \return The URL of a file of the design
+    protected function designURL( $tpl, $path )
+    {
+        return eZURLOperator::eZDesign( $tpl, $path, 'bc_ga_urchin' );
+    }
+
     /// \privatesection
+    /// True when the notice about the missing id was written in this process
+    static $NoticeWritten = false;
 
     /// \return The class variable 'Operators' which contains an array of available operators names.
     var $Operators;

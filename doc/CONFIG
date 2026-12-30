@@ -17,7 +17,7 @@ BC Website Statistics Extension Settings
    [BCWebsiteStatisticsWorkflow]
    OrderSubmitToGoogle=enabled
    PageSubmitToGoogle=enabled
-   Urchin=UA-994200-0
+   Urchin=
    HostName=disabled
    ShopName=eZ
    Script=http://www.google-analytics.com/urchin.js
@@ -61,9 +61,9 @@ BC Website Statistics Extension Settings
       First you must replace the default tracking code number (Urchin ID) with your own.
       You will get this number upon creation of your google analytics website profile.
 
-      Default: Urchin=UA-994200-0
+      Default: Urchin= (empty: nothing is sent)
       Modification: Urchin=YOUR-Account-Number
-      Example: Urchin=UA-999042-0
+      Example: Urchin=G-XXXXXXXXXX
 
 2.4.2 ShopName (Optional)
       -------------------
