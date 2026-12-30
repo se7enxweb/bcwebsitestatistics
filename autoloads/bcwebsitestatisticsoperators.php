@@ -254,9 +254,6 @@ class BCWebsiteStatisticsOperators
         if ( $debug )
             ezDebug::writeNotice( $name, 'bc_ga_xmlAttributeValue:name' );
 
-        // get information out of eZXML
-        include_once('lib/ezxml/classes/ezxml.php');
-        $xml = new eZXML();
         $xmlDoc = $data;
 
         // print_r($data);
@@ -266,19 +263,20 @@ class BCWebsiteStatisticsOperators
         // continue only with content
         if( $xmlDoc != null and $name != null )
         {
-            $dom = $xml->domTree( $xmlDoc );
-            $element = $dom->elementsByName( "$name" );
-
-            // print_r ( $name );
-            if ( isset( $element[0] ) )
+            // DOMDocument, like the kernel's own shop account handlers; data that is no XML gives false
+            $string = false;
+            $errors = libxml_use_internal_errors( true );
+            $dom = new DOMDocument( '1.0', 'utf-8' );
+            if ( $dom->loadXML( $xmlDoc, LIBXML_NONET ) )
             {
-                $string = $element[0]->textContent();
+                $element = $dom->getElementsByTagName( "$name" )->item( 0 );
+                if ( $element )
+                {
+                    $string = $element->textContent;
+                }
             }
-            else
-            {
-                // $string = null;
-                $string = false;
-            }
+            libxml_clear_errors();
+            libxml_use_internal_errors( $errors );
             $ret = $string;
         }
 
@@ -387,19 +385,19 @@ class BCWebsiteStatisticsOperators
             $np_order_subtotal_price_vat_sub = $np_order_subtotal_price_inc_vat - $np_order_subtotal_price_ex_vat;
             $np_order_subtotal_price_vat = $this->bc_ga_formatNumericDecimal( $np_order_subtotal_price_vat_sub );
 
-            $ret .= '<textarea id="utmtrans">UTM:T|'."$order->OrderNr|$shop_name|$np_order_subtotal_price_ex_vat|$np_order_subtotal_price_vat|";
+            $data = 'UTM:T|'."$order->OrderNr|$shop_name|$np_order_subtotal_price_ex_vat|$np_order_subtotal_price_vat|";
 
             // Fetch Shipping Total
             foreach( $order->orderItems() as $order_item )
             {
                 $np_order_item_price_inc_vat = $this->bc_ga_formatNumericDecimal( $order_item->Price );
-                $ret .= "$np_order_item_price_inc_vat";
+                $data .= "$np_order_item_price_inc_vat";
             }
 
             $user_city = $this->bc_ga_xmlAttributeValue( 'city', $order->DataText1 );
             $user_state = $this->bc_ga_xmlAttributeValue( 'state', $order->DataText1 );
             $user_country = $this->bc_ga_xmlAttributeValue( 'country', $order->DataText1 );
-            $ret .= "|$user_city|$user_state|$user_country\n";
+            $data .= "|$user_city|$user_state|$user_country\n";
 
             // Fetch Product Item Total
             foreach( $order->productItems() as $product_item )
@@ -416,10 +414,11 @@ class BCWebsiteStatisticsOperators
                 $parent_co = $main_node->fetchParent();
                 $product_item_parent_name = $parent_co->Name;
 
-                $ret .= 'UTM:I|'."$order->OrderNr|$product_item_node_id|$product_item_name|$product_item_parent_name|$np_product_item_price_inc_vat|$product_item_count";
+                $data .= 'UTM:I|'."$order->OrderNr|$product_item_node_id|$product_item_name|$product_item_parent_name|$np_product_item_price_inc_vat|$product_item_count";
             }
 
-            $ret .= '</textarea>';
+            // names and addresses are text: the textarea shows and sends them exactly as they were entered
+            $ret .= '<textarea id="utmtrans">' . htmlspecialchars( $data, ENT_COMPAT | ENT_SUBSTITUTE, 'UTF-8' ) . '</textarea>';
             $ret .= '</form>';
         }
 
